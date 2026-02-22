@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ESP32 Controller</title>
+<style>
+body { font-family: Arial; display:flex; justify-content:center; align-items:center; height:100vh; background:#1e3c72; color:white;}
+.card { background:white; color:#333; padding:20px; border-radius:12px; width:300px; text-align:center;}
+button { width:100%; padding:10px; margin:5px 0; border:none; border-radius:6px; cursor:pointer;}
+.on-btn { background:#28a745; color:white;}
+.off-btn { background:#dc3545; color:white;}
+.connect-btn { background:#2a5298; color:white;}
+button:disabled { background:#aaa; cursor:not-allowed;}
+.status { margin-top:10px; font-weight:bold;}
+.connected { color:green;}
+.error { color:red;}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>ESP32 Controller</h2>
+  <input id="code" type="text" maxlength="8" placeholder="Enter 8-digit code">
+  <button class="connect-btn" onclick="connectDevice()">Connect</button>
+  <div id="status" class="status"></div>
+  <button id="onBtn" class="on-btn" onclick="sendCommand('ON')" disabled>TURN ON</button>
+  <button id="offBtn" class="off-btn" onclick="sendCommand('OFF')" disabled>TURN OFF</button>
+</div>
+
+<script>
+const SERVER = "http://172.27.188.49:3000"; // replace with your PC/server IP
+let connectedCode = null;
+
+function connectDevice() {
+  const code = document.getElementById("code").value.trim();
+  if(code.length !== 8) { alert("Enter exactly 8 digits"); return; }
+
+  fetch(`${SERVER}/command`, {
+    method:"POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ code: code, command: "NONE" })
+  })
+  .then(res => { if(!res.ok) throw new Error("Device not found"); return res.json(); })
+  .then(() => {
+    connectedCode = code;
+    document.getElementById("status").textContent = "✅ Device Connected";
+    document.getElementById("status").className = "status connected";
+    document.getElementById("onBtn").disabled = false;
+    document.getElementById("offBtn").disabled = false;
+  })
+  .catch(() => {
+    document.getElementById("status").textContent = "❌ Invalid Device Code";
+    document.getElementById("status").className = "status error";
+    document.getElementById("onBtn").disabled = true;
+    document.getElementById("offBtn").disabled = true;
+  });
+}
+
+function sendCommand(cmd) {
+  if(!connectedCode){ alert("Connect device first"); return; }
+  fetch(`${SERVER}/command`, {
+    method:"POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ code: connectedCode, command: cmd })
+  })
+  .then(res => res.json())
+  .then(()=> alert("Command sent: "+cmd))
+  .catch(err => {console.error(err); alert("Failed to send command");});
+}
+</script>
+</body>
+</html>

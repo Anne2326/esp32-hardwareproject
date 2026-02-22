@@ -1,0 +1,67 @@
+// server.js
+const express = require("express");
+const cors = require("cors");
+const { createClient } = require("@supabase/supabase-js");
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Supabase credentials
+const SUPABASE_URL = "https://lfpzmgfyqvtovpgdjipw.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmcHptZ2Z5cXZ0b3ZwZ2RqaXB3Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTczODIzNSwiZXhwIjoyMDg3MzE0MjM1fQ.mLBId0BjkR2Agqw3fZl-ZfzMUugQ_-ry8h1opQ-aOY4";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ===== ESP32 REGISTER ===== */
+app.post("/register", async (req, res) => {
+  const { code } = req.body;
+  if (!code) return res.status(400).json({ error: "Missing code" });
+
+  const { error } = await supabase
+    .from("devices")
+    .upsert({ code, command: "NONE", online: true, updated_at: new Date() });
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  console.log("ESP32 registered:", code);
+  res.json({ status: "OK" });
+});
+
+/* ===== WEB → SEND COMMAND ===== */
+app.post("/command", async (req, res) => {
+  const { code, command } = req.body;
+  console.log("Received code from web:", code);   // log incoming
+  const { data, error } = await supabase
+      .from("devices")
+      .update({ command })
+      .eq("code", code);
+
+  console.log("Supabase returned:", data, error);
+
+  if (!data || data.length === 0) return res.status(404).json({ error: "Device not found" });
+
+  res.json({ status: "Command sent" });
+});
+/* ===== ESP32 GET COMMAND ===== */
+app.get("/command/:code", async (req, res) => {
+  const code = req.params.code;
+  const { data, error } = await supabase
+    .from("devices")
+    .select("command")
+    .eq("code", code)
+    .single();
+
+  if (error) return res.json({ command: "NONE" });
+
+  // Clear command after reading
+  await supabase
+    .from("devices")
+    .update({ command: "NONE" })
+    .eq("code", code);
+
+  res.json({ command: data.command });
+});
+
+/* ===== START SERVER ===== */
+const PORT = 3000;
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

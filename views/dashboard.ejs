@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ESP32 Controller</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 50px;
+  background: linear-gradient(135deg, #1e3c72, #2a5298);
+  min-height: 100vh;
+  color: white;
+}
+
+.card {
+  background: #fff;
+  color: #333;
+  padding: 25px;
+  border-radius: 12px;
+  width: 350px;
+  text-align: center;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+}
+
+input[type="text"] {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+}
+
+button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 8px;
+  font-size: 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.connect-btn { background:#2a5298; color:white; }
+.on-btn { background:#28a745; color:white; }
+.off-btn { background:#dc3545; color:white; }
+button:disabled { background:#aaa; cursor:not-allowed; }
+
+.status { margin-top:10px; font-weight:bold; }
+.connected { color:green; }
+.error { color:red; }
+
+.game-selection {
+  margin-top: 20px;
+  display: none;
+  text-align: left;
+}
+
+.game-selection h3 { margin-bottom: 10px; }
+
+.game-selection label {
+  display: block;
+  margin: 5px 0;
+  cursor: pointer;
+}
+
+.player-selector {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.player-selector input {
+  width: 50px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.submit-game {
+  margin-top: 15px;
+  background:#1e90ff;
+  color:white;
+}
+
+.result {
+  margin-top: 12px;
+  font-weight:bold;
+  color:#2a5298;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>Card Shuffler Web Dashboard</h2>
+  <input id="code" type="text" maxlength="8" placeholder="Enter 8-digit code">
+  <button class="connect-btn" onclick="connectDevice()">Connect</button>
+  <div id="status" class="status"></div>
+  
+
+  <!-- Game Selection UI -->
+  <div class="game-selection" id="gameSelection">
+    <h3>Select Game</h3>
+    <div id="games">
+      <label><input type="radio" name="game" value="Bridge"> Bridge</label>
+      <label><input type="radio" name="game" value="Spades"> Spades</label>
+      <label><input type="radio" name="game" value="Hearts"> Hearts</label>
+      <label><input type="radio" name="game" value="Omi"> Omi</label>
+      <label><input type="radio" name="game" value="Go Fish"> Go Fish</label>
+      <label><input type="radio" name="game" value="Rummy"> Rummy</label>
+      <label><input type="radio" name="game" value="Solitaire"> Solitaire</label>
+    </div>
+
+    <div class="player-selector" id="playerSelector" style="display:none;">
+      <span>Number of players:</span>
+      <input type="number" id="numPlayers" min="1" max="6" value="1">
+    </div>
+
+    <button class="submit-game" onclick="submitGame()">Submit</button>
+    <div class="result" id="gameResult"></div>
+  </div>
+
+
+  <div id="status" class="status"></div>
+  <h3>For Testing Connection:</h3>
+  <button id="onBtn" class="on-btn" onclick="sendCommand('ON')" disabled>TURN ON</button>
+  <button id="offBtn" class="off-btn" onclick="sendCommand('OFF')" disabled>TURN OFF</button>
+</div>
+
+<script>
+const SERVER = "<%= serverIP %>"; // replace with your server IP
+let connectedCode = null;
+
+function connectDevice() {
+  const code = document.getElementById("code").value.trim();
+  if(code.length !== 8) { alert("Enter exactly 8 digits"); return; }
+
+  fetch(`${SERVER}/command`, {
+    method:"POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ code: code, command: "NONE" })
+  })
+  .then(res => { if(!res.ok) throw new Error("Device not found"); return res.json(); })
+  .then(() => {
+    connectedCode = code;
+    document.getElementById("status").textContent = "✅ Device Connected";
+    document.getElementById("status").className = "status connected";
+    document.getElementById("onBtn").disabled = false;
+    document.getElementById("offBtn").disabled = false;
+    // Show game selection after successful connection
+    document.getElementById("gameSelection").style.display = "block";
+  })
+  .catch(() => {
+    document.getElementById("status").textContent = "❌ Invalid Device Code";
+    document.getElementById("status").className = "status error";
+    document.getElementById("onBtn").disabled = true;
+    document.getElementById("offBtn").disabled = true;
+    document.getElementById("gameSelection").style.display = "none";
+  });
+}
+
+function sendCommand(cmd) {
+  if(!connectedCode){ alert("Connect device first"); return; }
+  fetch(`${SERVER}/command`, {
+    method:"POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ code: connectedCode, command: cmd })
+  })
+  .then(res => res.json())
+  .then(()=> alert("Command sent: "+cmd))
+  .catch(err => {console.error(err); alert("Failed to send command");});
+}
+
+// Game selection logic
+const playerLimits = {
+  "Bridge": 4, "Spades": 4, "Hearts": 4, "Omi": 4,
+  "Go Fish": [2,4], "Rummy": [2,6], "Solitaire": 1
+};
+
+document.querySelectorAll('input[name="game"]').forEach(radio => {
+  radio.addEventListener('change', () => {
+    const selected = radio.value;
+    const selectorDiv = document.getElementById("playerSelector");
+    const numPlayersInput = document.getElementById("numPlayers");
+
+    if(Array.isArray(playerLimits[selected])) {
+      selectorDiv.style.display = "flex";
+      numPlayersInput.min = playerLimits[selected][0];
+      numPlayersInput.max = playerLimits[selected][1];
+      numPlayersInput.value = playerLimits[selected][0];
+      numPlayersInput.disabled = false;
+    } else {
+      selectorDiv.style.display = "flex";
+      numPlayersInput.min = playerLimits[selected];
+      numPlayersInput.max = playerLimits[selected];
+      numPlayersInput.value = playerLimits[selected];
+      numPlayersInput.disabled = true;
+    }
+    document.getElementById("gameResult").textContent = "";
+  });
+});
+
+function submitGame() {
+  const selectedGame = document.querySelector('input[name="game"]:checked');
+  if(!selectedGame) { alert("Select a game"); return; }
+  const players = document.getElementById("numPlayers").value;
+  document.getElementById("gameResult").textContent = `Game: ${selectedGame.value}; Number of players: ${players}`;
+}
+</script>
+</body>
+</html>

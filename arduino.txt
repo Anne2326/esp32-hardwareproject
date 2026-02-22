@@ -1,0 +1,65 @@
+#include <WiFi.h>
+#include <HTTPClient.h>
+
+#define LED_PIN 2
+
+const char* ssid = "Chamath Theekshana Redmi";
+const char* password = "20262026";
+const char* server = "http://172.27.188.49:3000";
+
+String deviceCode = "";
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
+
+  // Generate random 8-digit code
+  randomSeed(analogRead(0)+micros());
+  deviceCode = String(random(10000000, 99999999));
+
+  // Connect WiFi
+  WiFi.begin(ssid, password);
+  Serial.print("Connecting WiFi");
+  while(WiFi.status()!=WL_CONNECTED){ delay(500); Serial.print("."); }
+  Serial.println("\nWiFi Connected! IP: "+WiFi.localIP().toString());
+
+  // Show code
+  Serial.println("Your 8-digit device code: "+deviceCode);
+
+  registerDevice();
+}
+
+void loop() {
+  if(WiFi.status()==WL_CONNECTED){
+    HTTPClient http;
+    String url = String(server)+"/command/"+deviceCode;
+    http.begin(url);
+    int code = http.GET();
+    if(code==200){
+      String payload = http.getString();
+      Serial.println("Server Response: "+payload);
+      int idx = payload.indexOf("command");
+      if(idx!=-1){
+        int start = payload.indexOf(":",idx)+2;
+        int end = payload.indexOf("\"",start);
+        String cmd = payload.substring(start,end);
+        if(cmd=="ON"){ digitalWrite(LED_PIN,HIGH); Serial.println("LED ON"); }
+        else if(cmd=="OFF"){ digitalWrite(LED_PIN,LOW); Serial.println("LED OFF"); }
+      }
+    }
+    http.end();
+  }
+  delay(2000);
+}
+
+void registerDevice(){
+  if(WiFi.status()!=WL_CONNECTED) return;
+  HTTPClient http;
+  http.begin(String(server)+"/register");
+  http.addHeader("Content-Type","application/json");
+  String payload="{\"code\":\""+deviceCode+"\"}";
+  int httpCode = http.POST(payload);
+  if(httpCode==200){ Serial.println("Device registered successfully"); }
+  else { Serial.println("Failed to register device: "+String(httpCode)); }
+  http.end();
+}
